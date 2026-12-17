@@ -2,6 +2,7 @@ import { DiscordGatewayDO } from "./durable-object";
 import {
   createMessageContext,
   type DiscordMessage,
+  type DiscordReact,
   type MessageContext,
 } from "./discord";
 import type {
@@ -146,7 +147,15 @@ async function handleEvent(
       break;
     }
     case "GATEWAY_MESSAGE_REACTION_ADD":
-      console.log("Reaction added:", event.data);
+      const react = event.data as DiscordReact;
+      const message = {
+        id: react.message_id,
+        channel_id: react.channel_id
+      } as DiscordMessage;
+      await handleReact(
+        react,
+        createMessageContext(message, env.DISCORD_BOT_TOKEN),)
+      console.log("Reaction added:", react);
       break;
     case "GATEWAY_MESSAGE_REACTION_REMOVE":
       console.log("Reaction removed:", event.data);
@@ -196,5 +205,19 @@ async function handleMessage(
   // Reply to DMs.
   if (!msg.guild_id) {
     await discord.reply(`You said: ${msg.content}`);
+  }
+}
+
+async function handleReact(
+  react: DiscordReact,
+  discord: MessageContext,
+): Promise<void> {
+  if (react.member.user.bot) return; // Ignore bot messages
+  const full_reaction = react.emoji;
+  console.log("DEBUG reaction:", full_reaction);
+
+  const bennies: Array<string> = ["1538182413157404672", "1578835533147283466"]
+  if (bennies.includes(full_reaction.id)) {
+    await discord.react("🇧", "🇪", "🇳",);
   }
 }
