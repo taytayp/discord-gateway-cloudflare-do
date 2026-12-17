@@ -222,12 +222,23 @@ export class DiscordGatewayDO<TEnv = unknown> extends DurableObject<TEnv> {
     };
   }
 
+
+  // Returns true if it created the key, false if it already existed.
+  async createIfAbsent(key: string, value: unknown): Promise<boolean> {
+    const existing = await this.ctx.storage.get(key);
+    if (existing !== undefined) {
+      return false; // key already exists — leave it alone
+    }
+    await this.ctx.storage.put(key, value);
+    return true;
+  }
+
   /** Atomically increment a named counter and return the new value. */
   async incrementCounter(name: string): Promise<number> {
     return this.ctx.storage.transaction(async (txn) => {
       const key = `counter:${name}`;
       const next = ((await txn.get<number>(key)) ?? 0) + 1;
-      await txn.put(key, next);
+      await this.createIfAbsent(key, next);
       return next;
     });
   }
@@ -1004,10 +1015,10 @@ export class DiscordGatewayDO<TEnv = unknown> extends DurableObject<TEnv> {
 
   private async getGatewayInfo(botToken: string): Promise<
     | {
-        ok: true;
-        url: string;
-        sessionStartLimit: GatewayBotResponse["session_start_limit"];
-      }
+      ok: true;
+      url: string;
+      sessionStartLimit: GatewayBotResponse["session_start_limit"];
+    }
     | { ok: false; error: string; retryable: boolean; status?: number }
   > {
     try {
