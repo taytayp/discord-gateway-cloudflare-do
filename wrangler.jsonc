@@ -19,6 +19,9 @@
       "enabled": true
     }
   },
+  "ai": {
+    "binding": "AI"
+  },
   "compatibility_date": "2026-10-27",
   "durable_objects": {
     "bindings": [
@@ -26,6 +29,11 @@
         "name": "DISCORD_GATEWAY",
         "class_name": "DiscordGatewayDO"
       }
+    ]
+  },
+  "triggers": {
+    "crons": [
+      "30 18 * * sun"
     ]
   },
   "migrations": [

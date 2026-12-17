@@ -1,10 +1,12 @@
 import { DiscordGatewayDO } from "./durable-object";
 import {
   createMessageContext,
+  createDiscordApi,
   type DiscordMessage,
   type DiscordReact,
   type MessageContext,
 } from "./discord";
+import { judgeMessage } from "./clef";
 import type {
   DiscordGatewayOptions,
   ForwardedGatewayEvent,
@@ -24,6 +26,7 @@ interface Env {
   DISCORD_GATEWAY: DurableObjectNamespace<DiscordGatewayDO>;
   DISCORD_BOT_TOKEN: string;
   DISCORD_GATEWAY_SECRET: string;
+  AI: Ai;
 }
 
 export function getGatewayStub(
@@ -43,14 +46,6 @@ const GIF_URL =
 
 type CommandHandler = (discord: MessageContext) => Promise<void> | void;
 
-const emoji_list = [
-  "CattoBlush:768248173683933237",
-  "whaaaa:1538182413157404672",
-  "negative:959530459065368646",
-  "stare:1199938325323202660",
-  "yell:768872467674300416",
-  "evilpatrick:770382238004543558"
-]
 /**
  * Exact-match commands, keyed by the lowercased message content.
  * Add new commands here without touching the gateway plumbing.
@@ -59,10 +54,8 @@ const commands: Record<string, CommandHandler> = {
   "!ping": (discord) => discord.reply("Pong! 🏓"),
   "!bing": (discord) =>
     discord.replyWithGif("bong! :statue_of_liberty:", GIF_URL),
-  "!spin": (discord) => discord.react(
-    emoji_list[Math.floor(Math.random() * emoji_list.length)]
-  )
-};
+  "!swears": (discord) => discord.getSwearBucks(),
+}; // TODO: make a menu of these commands available to the crew
 
 // -- Worker entrypoint ----------------------------------------------------
 
@@ -92,7 +85,25 @@ export default {
 
     return new Response("Not found", { status: 404 });
   },
+
+  // poll for mtg lol
+  async scheduled(
+    _controller: ScheduledController,
+    env: Env,
+    ctx: ExecutionContext,
+  ): Promise<void> {
+    ctx.waitUntil(postWeeklyPoll(env))
+  }
 };
+
+async function postWeeklyPoll(env: Env): Promise<void> {
+  const api = createDiscordApi(env.DISCORD_BOT_TOKEN);
+  await api.sendPoll("1337172094861181029", {
+    question: "Want to play magic online NEXT Sunday?",
+    answers: ["yes", "no"],
+    durationHours: 48
+  })
+}
 
 // -- Gateway webhook + management -----------------------------------------
 
@@ -142,7 +153,12 @@ async function handleEvent(
       const message = event.data as DiscordMessage;
       await handleMessage(
         message,
-        createMessageContext(message, env.DISCORD_BOT_TOKEN),
+        createMessageContext(
+          message,
+          env.DISCORD_BOT_TOKEN,
+          () => getGatewayStub({ namespace: env.DISCORD_GATEWAY }).getSwearBucks(),
+        ),
+        env,
       );
       break;
     }
@@ -178,6 +194,7 @@ async function handleEvent(
 async function handleMessage(
   msg: DiscordMessage,
   discord: MessageContext,
+  env: Env,
 ): Promise<void> {
   // Ignore bot messages (including our own).
   if (msg.author.bot) return;
@@ -190,8 +207,35 @@ async function handleMessage(
     return command(discord);
   }
 
+  try {
+    const result = await judgeMessage(env.AI, msg.content);
+    console.log("clef judgment", { messageId: msg.id, ...result });
+
+    if (result.answers.cursing.noul >= 0.90) {
+      const gateway = getGatewayStub({ namespace: env.DISCORD_GATEWAY });
+      const count = await gateway.incrementCounter("swears");
+      console.log("counter", { name: "swears", count });
+    }
+  } catch (error) {
+    console.error("clef judgment failed", {
+      messageId: msg.id,
+      error: String(error),
+    });
+  }
+
+
   if (text.includes("lmao") && Math.random() < 0.25) {
     await discord.react("yusuke:788128744308211762");
+  }
+
+  if (text.includes("!spin")) {
+    const emojis = await discord.listCustomEmojis();
+    if (emojis.length) {
+      await discord.react(emojis[Math.floor(Math.random() * emojis.length)]);
+    }
+    else {
+      await discord.react("⚠️")
+    }
   }
 
   if (text.includes(" bot ") || text === "bot") {
