@@ -22,6 +22,13 @@ export interface DiscordMessage {
   mentions?: Array<{ id: string }>;
 }
 
+export interface DiscordReact {
+  member: { user: { bot: boolean } },
+  emoji: { name: string, id: string },
+  channel_id: string,
+  message_id: string;
+}
+
 // create a poll
 export interface PollOptions {
   question: string;

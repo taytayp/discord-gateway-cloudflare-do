@@ -156,6 +156,7 @@ async function handleEvent(
         createMessageContext(
           message,
           env.DISCORD_BOT_TOKEN,
+          // TODO: move this swear bucks stuff elsewhere? or make optional
           () => getGatewayStub({ namespace: env.DISCORD_GATEWAY }).getSwearBucks(),
         ),
         env,
@@ -170,11 +171,16 @@ async function handleEvent(
       } as DiscordMessage;
       await handleReact(
         react,
-        createMessageContext(message, env.DISCORD_BOT_TOKEN),)
+        createMessageContext(
+          message,
+          env.DISCORD_BOT_TOKEN, () => getGatewayStub(
+            { namespace: env.DISCORD_GATEWAY }
+          ).getSwearBucks()),
+      )
       console.log("Reaction added:", react);
       break;
     case "GATEWAY_MESSAGE_REACTION_REMOVE":
-      console.log("Reaction removed:", event.data);
+      // console.log("Reaction removed:", event.data);
       break;
   }
 }
@@ -258,7 +264,6 @@ async function handleReact(
 ): Promise<void> {
   if (react.member.user.bot) return; // Ignore bot messages
   const full_reaction = react.emoji;
-  console.log("DEBUG reaction:", full_reaction);
 
   const bennies: Array<string> = ["1538182413157404672", "1578835533147283466"]
   if (bennies.includes(full_reaction.id)) {
